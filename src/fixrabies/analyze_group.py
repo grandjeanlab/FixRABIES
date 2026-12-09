@@ -5,6 +5,24 @@ logger = logging.getLogger("fixrabies.analyze_group")
 
 
 def run_analyze_group(args):
+    if getattr(args, "human", False):
+        if args.dr_out is None:
+            raise ValueError("-dr_out is required when -human is True")
+        if not args.dr:
+            raise ValueError("Human group analysis requires -dr True")
+        if args.seed:
+            raise ValueError("Human group analysis does not support -seed True")
+
+        from fixrabies.nodes.analyze_group import aggregate_human_group_analysis
+
+        logger.info("Starting human session-wise group analysis")
+        aggregate_human_group_analysis(args.dr_out)
+        logger.info("Finished human session-wise group analysis")
+        return
+
+    if getattr(args, "dr_out", None) is not None:
+        raise ValueError("-dr_out can only be used with -human True")
+
     from fixrabies.interfaces.validate_inputs import (
         validate_data_directory,
         validate_group_analysis_outputs,

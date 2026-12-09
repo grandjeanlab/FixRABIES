@@ -764,7 +764,7 @@ def add_analyze_group_parser(subparsers, common):
         "analyze_group",
         parents=[common],
         formatter_class=FixFormatter,
-        help="Aggregate scan-level connectivity analyses.",
+        help="Aggregate scan-level or human session-wise connectivity analyses.",
     )
     parser.add_argument(
         "-result_dir",
@@ -775,6 +775,19 @@ def add_analyze_group_parser(subparsers, common):
             "Scan-level analysis results directory, relative to -fix_dir. "
             "Group results are written to <result_dir>_group."
         ),
+    )
+    parser.add_argument(
+        "-human",
+        type=parse_boolean,
+        default=False,
+        metavar="BOOLEAN",
+        help="Aggregate human-pipeline dual-regression outputs by session.",
+    )
+    parser.add_argument(
+        "-dr_out",
+        type=absolute_path,
+        metavar="PATH",
+        help="Human pipeline dr_output directory (required with -human True).",
     )
     analysis = parser.add_argument_group("Analysis selection")
     analysis.add_argument(
@@ -897,7 +910,7 @@ Results workflows:
   analyze         Run scan-level connectivity analyses.
 
 Results group workflows:
-  analyze_group   Aggregate scan-level connectivity results.
+  analyze_group   Aggregate scan-level or human session-wise results.
 
 Import workflow:
   import          Import RABIES confound-corrected data for analysis.

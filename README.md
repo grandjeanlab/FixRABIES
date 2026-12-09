@@ -321,6 +321,28 @@ t-statistic, and p-value outputs under
 `results_group/seed/corr.csv` has one row per scan and one column per
 seed-correlation matrix element.
 
+For human-pipeline dual-regression outputs organized by subject and session,
+pass `-human True` and `-dr_out` pointing to the `dr_output` directory:
+
+```bash
+fixrabies analyze_group \
+  -fix_dir /path/to/fixrabies \
+  -human True \
+  -dr_out /path/to/dr_output
+```
+
+The command finds `sub-*/ses-*` folders and writes session-specific results to
+`dr_output/group_results/ses-*/`. Each session folder contains
+`included_subjects.txt` and `excluded_subjects.txt`; the latter lists detected
+subjects without that session folder. Each session's registered ICA and Z maps
+are aggregated component-wise under `dr/ic<N>/`. The command accepts both
+`dr_stage2_<sub>_<ses>_2standard.nii.gz` /
+`dr_stage2_<sub>_<ses>_Zmaps_2standard.nii.gz` and the hyphenated suffix form.
+A session folder that exists
+but is missing either expected NIfTI input is reported as an error. For a
+session with only one subject, concatenated and mean maps are written, while
+standard-deviation, t-statistic, and p-value maps contain NaNs.
+
 ## Output structure
 
 The working directory is the contract between commands:

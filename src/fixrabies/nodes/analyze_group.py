@@ -1,3 +1,171 @@
+def aggregate_human_group_analysis(dr_out):
+    from pathlib import Path
+
+    import nibabel as nib
+    import numpy as np
+    from scipy.stats import ttest_1samp
+
+    dr_dir = Path(dr_out).expanduser().resolve()
+    if not dr_dir.is_dir():
+        raise ValueError(f"Human dr_output directory does not exist: {dr_dir}")
+
+    subject_dirs = sorted(
+        path for path in dr_dir.glob("sub-*") if path.is_dir()
+    )
+    if not subject_dirs:
+        raise ValueError(f"No sub-* directories found in {dr_dir}")
+
+    sessions = {}
+    for subject_dir in subject_dirs:
+        for session_dir in sorted(subject_dir.glob("ses-*")):
+            if session_dir.is_dir():
+                sessions.setdefault(session_dir.name, {})[subject_dir.name] = (
+                    session_dir
+                )
+    if not sessions:
+        raise ValueError(f"No ses-* directories found under {dr_dir}/sub-*")
+
+    group_dir = dr_dir / "group_results"
+
+    def find_input_file(session_dir, subject, session, z_map=False):
+        if z_map:
+            filenames = (
+                f"dr_stage2_{subject}_{session}_Zmaps_2standard.nii.gz",
+                f"dr_stage2_{subject}_{session}-Zmaps_2standard.nii.gz",
+            )
+        else:
+            filenames = (
+                f"dr_stage2_{subject}_{session}_2standard.nii.gz",
+                f"dr_stage2_{subject}_{session}-2standard.nii.gz",
+            )
+        return next(
+            (
+                session_dir / filename
+                for filename in filenames
+                if (session_dir / filename).is_file()
+            ),
+            session_dir / filenames[0],
+        )
+
+    def save_group_maps(images, component, output_dir, output_stem, z_map=False):
+        data = [
+            np.asarray(image.dataobj[..., component], dtype="float32")
+            for image in images
+        ]
+        reference_shape = data[0].shape
+        if any(image_data.shape != reference_shape for image_data in data[1:]):
+            raise ValueError(f"Input images do not share dimensions for {output_stem}")
+        if len(reference_shape) != 3:
+            raise ValueError(
+                f"Expected 3D component maps for {output_stem}, got {reference_shape}"
+            )
+
+        stacked_data = np.stack(data, axis=-1)
+        mean_data = np.mean(stacked_data, axis=-1)
+        if len(images) > 1:
+            std_data = np.std(stacked_data, axis=-1, ddof=1)
+            t_data, p_data = ttest_1samp(
+                stacked_data,
+                popmean=0,
+                axis=-1,
+                nan_policy="omit",
+            )
+            p_data = 1 - p_data
+        else:
+            std_data = np.full(reference_shape, np.nan, dtype="float32")
+            t_data = np.full(reference_shape, np.nan, dtype="float32")
+            p_data = np.full(reference_shape, np.nan, dtype="float32")
+
+        output_dir.mkdir(parents=True, exist_ok=True)
+        z_suffix = "Z" if z_map else ""
+        output_files = {
+            statistic: output_dir / f"{output_stem}_{statistic}{z_suffix}.nii.gz"
+            for statistic in ("concat", "mean", "std", "tmap", "pmap")
+        }
+        reference = images[0]
+        nib.Nifti1Image(
+            stacked_data, reference.affine, reference.header
+        ).to_filename(output_files["concat"])
+        nib.Nifti1Image(mean_data, reference.affine, reference.header).to_filename(
+            output_files["mean"]
+        )
+        nib.Nifti1Image(std_data, reference.affine, reference.header).to_filename(
+            output_files["std"]
+        )
+        nib.Nifti1Image(t_data, reference.affine, reference.header).to_filename(
+            output_files["tmap"]
+        )
+        nib.Nifti1Image(p_data, reference.affine, reference.header).to_filename(
+            output_files["pmap"]
+        )
+
+    for session, session_dirs in sorted(sessions.items()):
+        included_subjects = sorted(session_dirs)
+        excluded_subjects = sorted(
+            subject_dir.name
+            for subject_dir in subject_dirs
+            if subject_dir.name not in session_dirs
+        )
+        beta_files = [
+            find_input_file(session_dirs[subject], subject, session)
+            for subject in included_subjects
+        ]
+        z_files = [
+            find_input_file(session_dirs[subject], subject, session, z_map=True)
+            for subject in included_subjects
+        ]
+        missing_files = [
+            str(path) for path in beta_files + z_files if not path.is_file()
+        ]
+        if missing_files:
+            raise ValueError(
+                "Missing human dual-regression files:\n" + "\n".join(missing_files)
+            )
+
+        beta_images = [nib.load(path) for path in beta_files]
+        z_images = [nib.load(path) for path in z_files]
+        reference_shape = beta_images[0].shape
+        if (
+            len(reference_shape) != 4
+            or reference_shape[3] < 1
+            or any(image.shape != reference_shape for image in beta_images[1:])
+            or any(image.shape != reference_shape for image in z_images)
+        ):
+            raise ValueError(
+                f"Dual-regression maps for {session} must share 4D dimensions"
+            )
+
+        session_dir = group_dir / session
+        session_dir.mkdir(parents=True, exist_ok=True)
+        (session_dir / "included_subjects.txt").write_text(
+            "\n".join(included_subjects) + "\n",
+            encoding="utf-8",
+        )
+        (session_dir / "excluded_subjects.txt").write_text(
+            "\n".join(excluded_subjects) + ("\n" if excluded_subjects else ""),
+            encoding="utf-8",
+        )
+
+        for component in range(reference_shape[3]):
+            component_dir = session_dir / "dr" / f"ic{component + 1}"
+            output_stem = f"dr_stage2_ic{component + 1}"
+            save_group_maps(
+                beta_images,
+                component,
+                component_dir,
+                output_stem,
+            )
+            save_group_maps(
+                z_images,
+                component,
+                component_dir,
+                output_stem,
+                z_map=True,
+            )
+
+    return str(group_dir)
+
+
 def aggregate_group_analysis(fix_dir, result_dir, scan_names, dr, seed):
     from pathlib import Path
 
