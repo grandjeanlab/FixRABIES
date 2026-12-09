@@ -33,6 +33,7 @@ def create_prepare_fix_workflow(
     patch_denoise,
     species,
     fd_threshold=0,
+    mask_melodic=False,
 ):
 
     scan_ids = sorted(scans.keys())
@@ -134,6 +135,7 @@ def create_prepare_fix_workflow(
     )
 
     melodic = melodic_node()
+    melodic.inputs.no_mask = not mask_melodic
     hand_labels_noise = hand_labels_noise_node()
     melodic_complete = Node(
         Function(

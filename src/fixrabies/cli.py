@@ -286,6 +286,15 @@ Repetition time in seconds.
         ),
     )
 
+    prep.add_argument(
+        "-mask_melodic",
+        action="store_true",
+        help=(
+            "Enable masking in MELODIC using the scan mask. Highly discouraged: "
+            "the authors recommend unmasked ICA to better identify noise sources."
+        ),
+    )
+
     patch = parser.add_argument_group("Patch denoising (requires [patch])")
 
     patch.add_argument(

@@ -89,6 +89,10 @@ fixrabies prepare \
 `prepare` reads RABIES outputs, creates `data/<scan>/`, runs MELODIC, and
 writes the files needed by FIX. Use `-patch_denoise '{"apply": true, ...}'`
 when the optional patch-denoising dependency is installed.
+Add `-mask_melodic` to enable MELODIC masking with the scan mask
+(`no_mask=False`). **This flag is highly discouraged.** The authors recommend
+unmasked ICA to better identify noise sources. Without this flag,
+`no_mask=True` remains the recommended default.
 
 Use `-FD_threshold VALUE` to remove frames whose `MeanFD` exceeds `VALUE`
 before MELODIC. Preparation removes those frames from both
